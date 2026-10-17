@@ -1645,7 +1645,8 @@ _mesa_validated_drawrangeelements(struct gl_context *ctx,
       draw->info.increment_draw_id = false;
       draw->info.index_bias_varies = false;
       draw->info.was_line_loop = false;
-      draw->info._pad = 0;
+      draw->info.was_primitive_restart = false;
+      draw->info.was_index_ubyte = false;
       /* Packed section end. */
       draw->info.start_instance = baseInstance;
       draw->info.instance_count = numInstances;

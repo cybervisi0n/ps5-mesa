@@ -55,6 +55,9 @@ u_index_prim_type_convert(unsigned hw_mask, enum mesa_prim prim, bool pv_matches
    case MESA_PRIM_TRIANGLES:
    case MESA_PRIM_TRIANGLE_STRIP:
    case MESA_PRIM_TRIANGLE_FAN:
+      /* Only quad primitives have quad translators. */
+      return MESA_PRIM_TRIANGLES;
+
    case MESA_PRIM_QUADS:
    case MESA_PRIM_QUAD_STRIP:
       if ((hw_mask & (1<<MESA_PRIM_QUADS)) && pv_matches)

@@ -113,12 +113,13 @@ primconvert_init_draw(struct primconvert_context *pc,
    struct pipe_draw_start_count_bias *direct_draws = NULL;
    unsigned num_direct_draws = 0;
    struct pipe_transfer *src_transfer = NULL;
-   u_translate_func trans_func, direct_draw_func;
-   u_generate_func gen_func;
+   u_translate_func trans_func = NULL, direct_draw_func = NULL;
+   u_generate_func gen_func = NULL;
    const void *src = NULL;
    void *dst;
    unsigned ib_offset;
    unsigned total_index_count = draws->count;
+   uint32_t primtypes_mask = pc->cfg.primtypes_mask;
    void *rewrite_buffer = NULL;
 
    struct pipe_draw_start_count_bias draw = draws[0];
@@ -143,6 +144,8 @@ primconvert_init_draw(struct primconvert_context *pc,
    new_info->start_instance = info->start_instance;
    new_info->instance_count = info->instance_count;
    new_info->primitive_restart = info->primitive_restart;
+   new_info->was_primitive_restart = info->was_primitive_restart;
+   new_info->was_index_ubyte = info->was_index_ubyte || info->index_size == 1;
    new_info->restart_index = info->restart_index;
    if (info->index_size) {
       enum mesa_prim mode = new_info->mode = u_index_prim_type_convert(pc->cfg.primtypes_mask, info->mode, true);
@@ -161,6 +164,11 @@ primconvert_init_draw(struct primconvert_context *pc,
          offset = 0;
          draw.start = 0;
       }
+      if (!src) {
+         fprintf(stderr, "[primconvert] index buffer map failed mode=%u count=%u size=%u\n",
+                 info->mode, draw.count, info->index_size);
+         return false;
+      }
       const void *restart_src = (const uint8_t *)src  + offset;
 
       /* if the resulting primitive type is not supported by the driver for primitive restart,
@@ -176,15 +184,35 @@ primconvert_init_draw(struct primconvert_context *pc,
          direct_draws = util_prim_restart_convert_to_direct(restart_src, info, &draw, &num_direct_draws,
                                                             &new_info->min_index, &new_info->max_index, &total_index_count);
          new_info->primitive_restart = false;
+         new_info->was_primitive_restart = true;
+
+         /* Concatenating multiple restart-separated strips or fans would
+          * reconnect them. Force each range to independent primitives.
+          * List primitives stay independent and keep their own type.
+          */
+         if (num_direct_draws > 1 &&
+             info->mode != MESA_PRIM_POINTS && info->mode != MESA_PRIM_LINES &&
+             info->mode != MESA_PRIM_TRIANGLES &&
+             info->mode != MESA_PRIM_LINES_ADJACENCY &&
+             info->mode != MESA_PRIM_TRIANGLES_ADJACENCY &&
+             info->mode != MESA_PRIM_PATCHES) {
+            primtypes_mask &= ~BITFIELD_BIT(info->mode);
+            new_info->mode = u_index_prim_type_convert(primtypes_mask,
+                                                       info->mode, true);
+         }
          /* step 2: get a translator function which does nothing but handle any index size conversions
           * which may or may not occur (8bit -> 16bit)
           */
-         u_index_translator(0xffff,
-                            info->mode, index_size, total_index_count,
-                            pc->api_pv, pc->api_pv,
-                            PR_DISABLE,
-                            &mode, &index_size, &new_draw->count,
-                            &direct_draw_func);
+         if (u_index_translator(0xffff,
+                                info->mode, index_size, total_index_count,
+                                pc->api_pv, pc->api_pv,
+                                PR_DISABLE,
+                                &mode, &index_size, &new_draw->count,
+                                &direct_draw_func) == U_TRANSLATE_ERROR) {
+            fprintf(stderr, "[primconvert] no index-size translator mode=%u size=%u\n",
+                   info->mode, index_size);
+            goto fail;
+         }
          /* this should always be a direct translation */
          assert(new_draw->count == total_index_count);
          /* step 3: allocate a temp buffer for an intermediate rewrite step
@@ -199,14 +227,30 @@ primconvert_init_draw(struct primconvert_context *pc,
          }
       }
       /* (step 4: get the actual primitive conversion translator function) */
-      u_index_translator(pc->cfg.primtypes_mask,
-                         info->mode, index_size, total_index_count,
-                         pc->api_pv, pc->api_pv,
-                         new_info->primitive_restart ? PR_ENABLE : PR_DISABLE,
-                         &mode, &index_size, &new_draw->count,
-                         &trans_func);
+      if (u_index_translator(primtypes_mask,
+                             info->mode, index_size, total_index_count,
+                             pc->api_pv, pc->api_pv,
+                             new_info->primitive_restart ? PR_ENABLE : PR_DISABLE,
+                             &mode, &index_size, &new_draw->count,
+                             &trans_func) == U_TRANSLATE_ERROR) {
+         fprintf(stderr, "[primconvert] no translator mode=%u restart=%u mask=%x size=%u\n",
+                info->mode, new_info->primitive_restart, primtypes_mask, index_size);
+         goto fail;
+      }
       assert(new_info->mode == mode);
       assert(new_info->index_size == index_size);
+
+
+      if (num_direct_draws) {
+         uint64_t converted_count = 0;
+
+         for (unsigned i = 0; i < num_direct_draws; i++)
+            converted_count += u_index_count_converted_indices(
+               primtypes_mask, true, info->mode, direct_draws[i].count);
+         if (converted_count > UINT_MAX)
+            goto fail;
+         new_draw->count = converted_count;
+      }
    }
    else {
       enum mesa_prim mode = 0;
@@ -221,14 +265,20 @@ primconvert_init_draw(struct primconvert_context *pc,
       new_info->index_size = index_size;
    }
 
+   if (info->index_size ? (!trans_func || (num_direct_draws && !direct_draw_func)) : !gen_func) {
+      fprintf(stderr, "[primconvert] missing converter mode=%u restart=%u mask=%x/%x size=%u ranges=%u\n",
+              info->mode, info->primitive_restart, primtypes_mask,
+              pc->cfg.restart_primtypes_mask, info->index_size, num_direct_draws);
+      goto fail;
+   }
    /* (step 5: allocate gpu memory sized for the FINAL index count) */
    uint64_t new_size = (uint64_t)new_info->index_size * new_draw->count;
    if (new_size > UINT_MAX)
-      return false;
+      goto fail;
    u_upload_alloc(pc->pipe->stream_uploader, 0, new_size, 4,
                   &ib_offset, &new_info->index.resource, releasebuf, &dst);
    if (!dst)
-      return false;
+      goto fail;
    new_draw->start = ib_offset / new_info->index_size;
    new_draw->index_bias = info->index_size ? draw.index_bias : 0;
 
@@ -242,7 +292,7 @@ primconvert_init_draw(struct primconvert_context *pc,
           */
          for (unsigned i = 0; i < num_direct_draws; i++) {
             /* step 6a: get the index count for this draw, once converted */
-            unsigned tmp_count = u_index_count_converted_indices(pc->cfg.primtypes_mask, true, info->mode, direct_draws[i].count);
+            unsigned tmp_count = u_index_count_converted_indices(primtypes_mask, true, info->mode, direct_draws[i].count);
             /* step 6b: handle index size conversion using the temp buffer; no change in index count
              * TODO: this step can be optimized out if the index size is known to not change
              */
@@ -253,8 +303,6 @@ primconvert_init_draw(struct primconvert_context *pc,
             ptr += new_info->index_size * direct_draws[i].count;
             dst_ptr += new_info->index_size * tmp_count;
          }
-         /* step 7: set the final index count, which is the converted total index count from the original draw rewrite */
-         new_draw->count = u_index_count_converted_indices(pc->cfg.primtypes_mask, true, info->mode, total_index_count);
       } else
          trans_func(src, draw.start, draw.count, new_draw->count, info->restart_index, dst);
 
@@ -279,6 +327,14 @@ primconvert_init_draw(struct primconvert_context *pc,
    free(direct_draws);
    free(rewrite_buffer);
    return true;
+
+
+fail:
+   if (src_transfer)
+      pipe_buffer_unmap(pc->pipe, src_transfer);
+   free(direct_draws);
+   free(rewrite_buffer);
+   return false;
 }
 
 static void
@@ -293,8 +349,22 @@ util_primconvert_draw_single_vbo(struct primconvert_context *pc,
 
    if (!primconvert_init_draw(pc, info, draw, &new_info, &new_draw, &releasebuf))
       return;
-   /* to the translated draw: */
-   pc->pipe->draw_vbo(pc->pipe, &new_info, drawid_offset, NULL, &new_draw, 1);
+   if (pc->cfg.split_legacy_triangles &&
+       new_info.mode == MESA_PRIM_TRIANGLES && new_draw.count > 3 &&
+       (info->mode == MESA_PRIM_QUADS ||
+        info->mode == MESA_PRIM_QUAD_STRIP ||
+        info->mode == MESA_PRIM_POLYGON)) {
+      for (unsigned offset = 0; offset + 3 <= new_draw.count; offset += 3) {
+         struct pipe_draw_start_count_bias triangle = new_draw;
+         triangle.start += offset;
+         triangle.count = 3;
+         pc->pipe->draw_vbo(pc->pipe, &new_info, drawid_offset, NULL,
+                            &triangle, 1);
+      }
+   } else {
+      pc->pipe->draw_vbo(pc->pipe, &new_info, drawid_offset, NULL,
+                         &new_draw, 1);
+   }
    pipe_resource_release(pc->pipe, releasebuf);
 }
 

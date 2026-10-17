@@ -2816,6 +2816,7 @@ _mesa_renderbuffer_storage(struct gl_context *ctx, struct gl_renderbuffer *rb,
    }
    else {
       /* Probably ran out of memory - clear the fields */
+      _mesa_error(ctx, GL_OUT_OF_MEMORY, "glRenderbufferStorage");
       rb->Width = 0;
       rb->Height = 0;
       rb->Format = MESA_FORMAT_NONE;
@@ -3159,9 +3160,13 @@ get_render_buffer_parameteriv(struct gl_context *ctx,
    case GL_RENDERBUFFER_GREEN_SIZE_EXT:
    case GL_RENDERBUFFER_BLUE_SIZE_EXT:
    case GL_RENDERBUFFER_ALPHA_SIZE_EXT:
-   case GL_RENDERBUFFER_DEPTH_SIZE_EXT:
    case GL_RENDERBUFFER_STENCIL_SIZE_EXT:
       *params = get_component_bits(pname, rb->_BaseFormat, rb->Format);
+      return;
+   case GL_RENDERBUFFER_DEPTH_SIZE_EXT:
+      *params = rb->InternalFormat == GL_DEPTH24_STENCIL8_EXT
+                  ? 24
+                  : get_component_bits(pname, rb->_BaseFormat, rb->Format);
       return;
    case GL_RENDERBUFFER_SAMPLES:
       if ((_mesa_is_desktop_gl(ctx) && ctx->Extensions.ARB_framebuffer_object)
@@ -5031,7 +5036,7 @@ get_framebuffer_attachment_parameter(struct gl_context *ctx,
                      _mesa_enum_to_string(pname));
       } else if (att->Type == GL_TEXTURE) {
          if (att->Texture && (att->Texture->Target == GL_TEXTURE_3D ||
-             att->Texture->Target == GL_TEXTURE_2D_ARRAY)) {
+             _mesa_is_array_texture(att->Texture->Target))) {
             *params = att->Zoffset;
          }
          else {
@@ -5099,7 +5104,14 @@ get_framebuffer_attachment_parameter(struct gl_context *ctx,
             return;
          }
 
-         if (format == MESA_FORMAT_S_UINT8) {
+         if ((att->Renderbuffer->InternalFormat == GL_DEPTH_COMPONENT16 ||
+              att->Renderbuffer->InternalFormat == GL_DEPTH_COMPONENT24 ||
+              att->Renderbuffer->InternalFormat == GL_DEPTH_COMPONENT32 ||
+              att->Renderbuffer->InternalFormat == GL_DEPTH24_STENCIL8_EXT) &&
+             attachment != GL_STENCIL_ATTACHMENT) {
+            *params = GL_UNSIGNED_NORMALIZED;
+         }
+         else if (format == MESA_FORMAT_S_UINT8) {
             /* special cases */
             *params = GL_INDEX;
          }
@@ -5133,16 +5145,24 @@ get_framebuffer_attachment_parameter(struct gl_context *ctx,
             _mesa_select_tex_image(att->Texture, att->Texture->Target,
                                    att->TextureLevel);
          if (texImage) {
-            *params = get_component_bits(pname, texImage->_BaseFormat,
-                                         texImage->TexFormat);
+            *params = pname == GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE &&
+                            texImage->InternalFormat == GL_DEPTH24_STENCIL8_EXT
+                         ? 24
+                         : get_component_bits(pname, texImage->_BaseFormat,
+                                              texImage->TexFormat);
          }
          else {
             *params = 0;
          }
       }
       else if (att->Renderbuffer) {
-         *params = get_component_bits(pname, att->Renderbuffer->_BaseFormat,
-                                      att->Renderbuffer->Format);
+          *params = pname == GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE &&
+                          att->Renderbuffer->InternalFormat ==
+                             GL_DEPTH24_STENCIL8_EXT
+                       ? 24
+                       : get_component_bits(pname,
+                                            att->Renderbuffer->_BaseFormat,
+                                            att->Renderbuffer->Format);
       }
       else {
          assert(att->Type == GL_NONE);

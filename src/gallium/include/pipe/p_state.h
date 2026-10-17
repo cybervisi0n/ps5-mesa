@@ -861,7 +861,8 @@ struct pipe_draw_info
    bool increment_draw_id:1;  /**< whether drawid increments for direct draws */
    bool index_bias_varies:1;   /**< true if index_bias varies between draws */
    bool was_line_loop:1; /**< true if mesa_prim was LINE_LOOP before translation */
-   uint8_t _pad:2;
+   bool was_primitive_restart:1; /**< true if restart was lowered away */
+   bool was_index_ubyte:1; /**< true if U8 indices were expanded */
 
    unsigned start_instance; /**< first instance id */
    unsigned instance_count; /**< number of instances */

@@ -3489,7 +3489,8 @@ st_texture_storage(struct gl_context *ctx,
       enum pipe_texture_target ptarget = gl_target_to_pipe(texObj->Target);
       bool found = false;
 
-      if (ctx->Const.MaxSamples > 1 && num_samples == 1) {
+      if (ctx->Const.MaxSamples > 1 && num_samples == 1 &&
+          !util_format_is_pure_integer(fmt)) {
          /* don't try num_samples = 1 with drivers that support real msaa */
          num_samples = 2;
       }

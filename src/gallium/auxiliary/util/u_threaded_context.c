@@ -3768,7 +3768,6 @@ simplify_draw_info(struct pipe_draw_info *info)
    info->has_user_indices = false;
    info->index_bounds_valid = false;
    info->index_bias_varies = false;
-   info->_pad = 0;
 
    /* This shouldn't be set when merging single draws. */
    info->increment_draw_id = false;

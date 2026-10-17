@@ -468,8 +468,10 @@ glGetProgramStringARB
 glGetQueryIndexediv
 glGetQueryiv
 glGetQueryivARB
+glGetQueryObjecti64v
 glGetQueryObjectiv
 glGetQueryObjectivARB
+glGetQueryObjectui64v
 glGetQueryObjectuiv
 glGetQueryObjectuivARB
 glGetRenderbufferParameteriv
@@ -522,6 +524,7 @@ glGetVertexAttribIiv
 glGetVertexAttribIivEXT
 glGetVertexAttribIuiv
 glGetVertexAttribIuivEXT
+glGetVertexAttribLdv
 glGetVertexAttribiv
 glGetVertexAttribivARB
 glGetVertexAttribPointerv
@@ -822,6 +825,7 @@ glPushClientAttrib
 glPushDebugGroup
 glPushMatrix
 glPushName
+glQueryCounter
 glRasterPos2d
 glRasterPos2dv
 glRasterPos2f
@@ -1241,7 +1245,16 @@ glVertexAttribI4usvEXT
 glVertexAttribIFormat
 glVertexAttribIPointer
 glVertexAttribIPointerEXT
+glVertexAttribL1d
+glVertexAttribL1dv
+glVertexAttribL2d
+glVertexAttribL2dv
+glVertexAttribL3d
+glVertexAttribL3dv
+glVertexAttribL4d
+glVertexAttribL4dv
 glVertexAttribLFormat
+glVertexAttribLPointer
 glVertexAttribP1ui
 glVertexAttribP1uiv
 glVertexAttribP2ui

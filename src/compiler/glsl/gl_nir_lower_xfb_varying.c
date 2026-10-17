@@ -92,13 +92,13 @@ get_deref(nir_builder *b, const char *name, nir_variable *toplevel_var,
       nir_builder_instr_insert(b, &c->instr);
 
       *deref = nir_build_deref_array(b, *deref, &c->def);
-      *type = glsl_without_array(*type);
+      *type = glsl_get_array_element(*type);
       return get_deref(b, endptr + 1, NULL, deref, type);
    } else if (name[0] == '.') {
       /* Struct member */
       char *field = get_field_name(name + 1);
 
-      assert(*type != NULL && glsl_type_is_struct(*type) && field != NULL);
+      assert(*type != NULL && glsl_type_is_struct_or_ifc(*type) && field != NULL);
 
       int idx = glsl_get_field_index(*type, field);
       *deref = nir_build_deref_struct(b, *deref, idx);
@@ -117,6 +117,23 @@ get_deref(nir_builder *b, const char *name, nir_variable *toplevel_var,
 
       *deref = nir_build_deref_var(b, toplevel_var);
       *type = toplevel_var->type;
+      if (toplevel_var->data.from_named_ifc_block) {
+         /* Named-block lowering already made the member a variable. Keep
+          * block array indices, but remove the now-redundant member name.
+          */
+         const char *member = strchr(name, '.');
+         size_t len = strlen(toplevel_var->name);
+         if (!member || strncmp(member + 1, toplevel_var->name, len) ||
+             (member[1 + len] && member[1 + len] != '[' && member[1 + len] != '.'))
+            return false;
+         char *suffix = ralloc_asprintf(b->shader, "%.*s%s",
+                                       (int)(member - name), name, member + 1 + len);
+         if (!suffix)
+            return false;
+         bool result = get_deref(b, suffix, NULL, deref, type);
+         ralloc_free(suffix);
+         return result;
+      }
       return get_deref(b, name, NULL, deref, type);
    }
 }

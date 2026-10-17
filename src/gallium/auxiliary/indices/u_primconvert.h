@@ -39,6 +39,7 @@ struct primconvert_config {
    uint32_t primtypes_mask;
    uint32_t restart_primtypes_mask;
    bool fixed_prim_restart;
+   bool split_legacy_triangles;
 };
 
 struct primconvert_context *util_primconvert_create(struct pipe_context *pipe,

@@ -87,8 +87,8 @@ st_bind_ssbos(struct st_context *st, struct gl_program *prog,
             num_ssbos,
             st->last_num_ssbos[shader_type] - num_ssbos,
             NULL, 0);
-      st->last_num_ssbos[shader_type] = num_ssbos;
    }
+   st->last_num_ssbos[shader_type] = num_ssbos;
 }
 
 void st_bind_vs_ssbos(struct st_context *st)

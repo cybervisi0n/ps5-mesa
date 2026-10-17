@@ -212,6 +212,20 @@ static void u_vbuf_delete_vertex_elements(void *ctx, void *state,
 static const struct {
    enum pipe_format from, to;
 } vbuf_format_fallbacks[] = {
+   { PIPE_FORMAT_R8_SINT, PIPE_FORMAT_R32_SINT },
+   { PIPE_FORMAT_R8_UINT, PIPE_FORMAT_R32_UINT },
+   { PIPE_FORMAT_R8G8_SINT, PIPE_FORMAT_R32G32_SINT },
+   { PIPE_FORMAT_R8G8_UINT, PIPE_FORMAT_R32G32_UINT },
+   { PIPE_FORMAT_R8G8B8_SINT, PIPE_FORMAT_R32G32B32_SINT },
+   { PIPE_FORMAT_R8G8B8_UINT, PIPE_FORMAT_R32G32B32_UINT },
+   { PIPE_FORMAT_R8G8B8A8_SINT, PIPE_FORMAT_R32G32B32A32_SINT },
+   { PIPE_FORMAT_R8G8B8A8_UINT, PIPE_FORMAT_R32G32B32A32_UINT },
+   { PIPE_FORMAT_R16_SINT, PIPE_FORMAT_R32_SINT },
+   { PIPE_FORMAT_R16_UINT, PIPE_FORMAT_R32_UINT },
+   { PIPE_FORMAT_R16G16_SINT, PIPE_FORMAT_R32G32_SINT },
+   { PIPE_FORMAT_R16G16_UINT, PIPE_FORMAT_R32G32_UINT },
+   { PIPE_FORMAT_R16G16B16A16_SINT, PIPE_FORMAT_R32G32B32A32_SINT },
+   { PIPE_FORMAT_R16G16B16A16_UINT, PIPE_FORMAT_R32G32B32A32_UINT },
    { PIPE_FORMAT_R32_FIXED,            PIPE_FORMAT_R32_FLOAT },
    { PIPE_FORMAT_R32G32_FIXED,         PIPE_FORMAT_R32G32_FLOAT },
    { PIPE_FORMAT_R32G32B32_FIXED,      PIPE_FORMAT_R32G32B32_FLOAT },
@@ -364,10 +378,11 @@ u_vbuf_create(struct pipe_context *pipe, struct u_vbuf_caps *caps)
        /* require all but patches */
        ((caps->supported_prim_modes & caps->supported_restart_modes & BITFIELD_MASK(MESA_PRIM_COUNT))) !=
                                       BITFIELD_MASK(MESA_PRIM_COUNT)) {
-      struct primconvert_config cfg;
+      struct primconvert_config cfg = {0};
       cfg.fixed_prim_restart = caps->rewrite_restart_index;
       cfg.primtypes_mask = caps->supported_prim_modes;
       cfg.restart_primtypes_mask = caps->supported_restart_modes;
+      cfg.split_legacy_triangles = true;
       mgr->pc = util_primconvert_create_config(pipe, &cfg);
    }
    mgr->translate_cache = translate_cache_create();
@@ -814,6 +829,7 @@ u_vbuf_translate_begin(struct u_vbuf *mgr,
       for (type = 0; type < VB_NUM; type++) {
          if (elem_index[type][i] < key[type].nr_elements) {
             struct translate_element *te = &key[type].element[elem_index[type][i]];
+            mgr->fallback_velems.velems[i] = mgr->ve->ve[i];
             mgr->fallback_velems.velems[i].instance_divisor = mgr->ve->ve[i].instance_divisor;
             mgr->fallback_velems.velems[i].src_format = te->output_format;
             mgr->fallback_velems.velems[i].src_offset = te->output_offset;

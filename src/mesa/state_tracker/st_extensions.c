@@ -367,11 +367,13 @@ void st_init_limits(struct pipe_screen *screen,
     * It will fail for driver with max 16 per shader texture image
     * units (i.e. freedreno) if we use the GL way for GLES.
     */
-   c->MaxCombinedTextureImageUnits = _mesa_is_api_gles2(api) ?
+   /* PS5: desktop contexts also run the ES 3.1 tests (dEQP-GL45-ES31), which
+    * require 96. Texture units are binding points the state tracker maps
+    * per stage, so the all-stage sum is valid for GL as well (minimum 80).
+    */
+   c->MaxCombinedTextureImageUnits =
       vertex_pipeline_max_combined_texture_image_units +
-      compute_pipeline_max_combined_texture_image_units :
-      MAX2(vertex_pipeline_max_combined_texture_image_units,
-           compute_pipeline_max_combined_texture_image_units);
+      compute_pipeline_max_combined_texture_image_units;
 
    unsigned mesh_pipeline_max_combined_texture_image_units =
       c->Program[MESA_SHADER_TASK].MaxTextureImageUnits +
@@ -1433,9 +1435,9 @@ void st_init_extensions(struct pipe_screen *screen,
                                      PIPE_BIND_SAMPLER_VIEW);
 
       consts->MaxIntegerSamples =
-         get_max_samples_for_formats(screen, ARRAY_SIZE(int_formats),
-                                     int_formats, consts->MaxSamples,
-                                     PIPE_BIND_SAMPLER_VIEW);
+         MAX2(1u, get_max_samples_for_formats(screen, ARRAY_SIZE(int_formats),
+                                              int_formats, consts->MaxSamples,
+                                              PIPE_BIND_SAMPLER_VIEW));
 
       /* ARB_framebuffer_no_attachments, assume max no. of samples 32 */
       consts->MaxFramebufferSamples =

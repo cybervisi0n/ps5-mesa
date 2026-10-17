@@ -1866,7 +1866,9 @@ get_tex_level_parameter_image(struct gl_context *ctx,
          }
          break;
       case GL_TEXTURE_DEPTH_SIZE_ARB:
-         *params = _mesa_get_format_bits(texFormat, pname);
+         *params = img->InternalFormat == GL_DEPTH24_STENCIL8_EXT
+                      ? 24
+                      : _mesa_get_format_bits(texFormat, pname);
          break;
       case GL_TEXTURE_STENCIL_SIZE:
          *params = _mesa_get_format_bits(texFormat, pname);
@@ -1913,7 +1915,13 @@ get_tex_level_parameter_image(struct gl_context *ctx,
          if (!_mesa_has_float_textures(ctx))
             goto invalid_pname;
          if (_mesa_base_format_has_channel(img->_BaseFormat, pname))
-            *params = _mesa_get_format_datatype(texFormat);
+            *params = pname == GL_TEXTURE_DEPTH_TYPE_ARB &&
+                            (img->InternalFormat == GL_DEPTH_COMPONENT16 ||
+                             img->InternalFormat == GL_DEPTH_COMPONENT24 ||
+                             img->InternalFormat == GL_DEPTH_COMPONENT32 ||
+                             img->InternalFormat == GL_DEPTH24_STENCIL8_EXT)
+                         ? GL_UNSIGNED_NORMALIZED
+                         : _mesa_get_format_datatype(texFormat);
          else
             *params = GL_NONE;
          break;

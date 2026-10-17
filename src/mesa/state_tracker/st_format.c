@@ -231,6 +231,7 @@ struct format_mapping
       PIPE_FORMAT_Z16_UNORM, \
       PIPE_FORMAT_Z24_UNORM_S8_UINT, \
       PIPE_FORMAT_S8_UINT_Z24_UNORM, \
+      PIPE_FORMAT_Z32_FLOAT, \
       0
 
 #define DEFAULT_SNORM8_RGBA_FORMATS \
@@ -422,7 +423,9 @@ static const struct format_mapping format_map[] = {
    },
    {
       { GL_DEPTH_COMPONENT, 0 },
-      { DEFAULT_DEPTH_FORMATS }
+      { PIPE_FORMAT_Z24X8_UNORM, PIPE_FORMAT_X8Z24_UNORM,
+        PIPE_FORMAT_Z16_UNORM, PIPE_FORMAT_Z24_UNORM_S8_UINT,
+        PIPE_FORMAT_S8_UINT_Z24_UNORM, PIPE_FORMAT_Z32_FLOAT, 0 }
    },
    {
       { GL_DEPTH_COMPONENT32F, 0 },
@@ -435,14 +438,16 @@ static const struct format_mapping format_map[] = {
         GL_STENCIL_INDEX8_EXT, GL_STENCIL_INDEX16_EXT, 0 },
       {
          PIPE_FORMAT_S8_UINT, PIPE_FORMAT_Z24_UNORM_S8_UINT,
-         PIPE_FORMAT_S8_UINT_Z24_UNORM, 0
+         PIPE_FORMAT_S8_UINT_Z24_UNORM,
+         PIPE_FORMAT_Z32_FLOAT_S8X24_UINT, 0
       }
    },
 
    /* Depth / Stencil formats */
    {
       { GL_DEPTH_STENCIL_EXT, GL_DEPTH24_STENCIL8_EXT, 0 },
-      { PIPE_FORMAT_Z24_UNORM_S8_UINT, PIPE_FORMAT_S8_UINT_Z24_UNORM, 0 }
+      { PIPE_FORMAT_Z24_UNORM_S8_UINT, PIPE_FORMAT_S8_UINT_Z24_UNORM,
+        PIPE_FORMAT_Z32_FLOAT_S8X24_UINT, 0 }
    },
    {
       { GL_DEPTH32F_STENCIL8, 0 },
@@ -1302,7 +1307,8 @@ st_choose_matching_format(struct st_context *st, unsigned bind,
 static mesa_format
 choose_format_with_bindings(struct gl_context *ctx, GLint internalFormat,
                             GLenum format, GLenum type,
-                            enum pipe_texture_target target, unsigned bindings)
+                            enum pipe_texture_target target, unsigned bindings,
+                            unsigned sample_count)
 {
    struct st_context *st = st_context(ctx);
 
@@ -1327,13 +1333,17 @@ choose_format_with_bindings(struct gl_context *ctx, GLint internalFormat,
             st_choose_matching_format(st, bindings, format, type,
                                       ctx->Unpack.SwapBytes);
 
-         if (pFormat != PIPE_FORMAT_NONE)
+         if (pFormat != PIPE_FORMAT_NONE &&
+             (!sample_count || st->screen->is_format_supported(
+                st->screen, pFormat, target, sample_count, sample_count,
+                bindings)))
             return st_pipe_format_to_mesa_format(pFormat);
       }
    }
 
-   return st_choose_format(st, internalFormat, format, type, target, 0, 0,
-                           bindings, ctx->Unpack.SwapBytes, true);
+   return st_choose_format(st, internalFormat, format, type, target,
+                           sample_count, sample_count, bindings,
+                           ctx->Unpack.SwapBytes, true);
 }
 
 /**
@@ -1348,6 +1358,7 @@ st_ChooseTextureFormat(struct gl_context *ctx, GLenum target,
    enum pipe_format pFormat;
    mesa_format mFormat;
    unsigned bindings;
+   unsigned sample_count = 0;
    bool is_renderbuffer = false;
    enum pipe_texture_target pTarget;
 
@@ -1377,6 +1388,20 @@ st_ChooseTextureFormat(struct gl_context *ctx, GLenum target,
          }
       }
    }
+
+   if (target == GL_TEXTURE_2D_MULTISAMPLE ||
+       target == GL_PROXY_TEXTURE_2D_MULTISAMPLE ||
+       target == GL_TEXTURE_2D_MULTISAMPLE_ARRAY ||
+       target == GL_PROXY_TEXTURE_2D_MULTISAMPLE_ARRAY) {
+      if (_mesa_is_enum_format_integer(internalFormat))
+         sample_count = ctx->Const.MaxIntegerSamples;
+      else if (_mesa_is_depth_or_stencil_format(internalFormat))
+         sample_count = ctx->Const.MaxDepthTextureSamples;
+      else
+         sample_count = ctx->Const.MaxColorTextureSamples;
+      sample_count = MAX2(sample_count, 1u);
+   }
+
 
    /* For an unsized GL_RGB but a 2_10_10_10 type, try to pick one of the
     * 2_10_10_10 formats.  This is important for
@@ -1451,11 +1476,12 @@ st_ChooseTextureFormat(struct gl_context *ctx, GLenum target,
       bindings |= PIPE_BIND_RENDER_TARGET;
 
    pFormat = choose_format_with_bindings(ctx, internalFormat, format, type,
-                                         pTarget, bindings);
+                                         pTarget, bindings, sample_count);
 
    if (pFormat == PIPE_FORMAT_NONE && !is_renderbuffer) {
       pFormat = choose_format_with_bindings(ctx, internalFormat, format, type,
-                                            pTarget, PIPE_BIND_SAMPLER_VIEW);
+                                            pTarget, PIPE_BIND_SAMPLER_VIEW,
+                                            sample_count);
    }
 
    if (pFormat == PIPE_FORMAT_NONE) {

@@ -170,7 +170,8 @@ renderbuffer_alloc_storage(struct gl_context * ctx,
    if (rb->NumSamples > 0) {
       unsigned start, start_storage;
 
-      if (ctx->Const.MaxSamples > 1 &&  rb->NumSamples == 1) {
+      if (ctx->Const.MaxSamples > 1 && rb->NumSamples == 1 &&
+         !_mesa_is_enum_format_integer(internalFormat)) {
          /* don't try num_samples = 1 with drivers that support real msaa */
          start = 2;
          start_storage = 2;

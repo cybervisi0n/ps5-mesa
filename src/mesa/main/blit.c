@@ -276,6 +276,38 @@ validate_color_buffer(struct gl_context *ctx, struct gl_framebuffer *readFb,
    return true;
 }
 
+/* The driver may store several depth formats in one native format (PS5
+ * keeps DEPTH24_STENCIL8 as Z32F_S8). Blit compatibility is defined on the
+ * formats the application requested, so compare those as well. */
+static bool
+requested_depth_format(GLenum internal_format, GLuint *bits, GLenum *type)
+{
+   switch (internal_format) {
+   case GL_DEPTH_COMPONENT16:
+      *bits = 16; *type = GL_UNSIGNED_NORMALIZED; return true;
+   case GL_DEPTH_COMPONENT24:
+   case GL_DEPTH24_STENCIL8:
+      *bits = 24; *type = GL_UNSIGNED_NORMALIZED; return true;
+   case GL_DEPTH_COMPONENT32:
+      *bits = 32; *type = GL_UNSIGNED_NORMALIZED; return true;
+   case GL_DEPTH_COMPONENT32F:
+   case GL_DEPTH32F_STENCIL8:
+      *bits = 32; *type = GL_FLOAT; return true;
+   default:
+      return false;
+   }
+}
+
+static bool
+requested_depth_formats_differ(const struct gl_renderbuffer *read,
+                               const struct gl_renderbuffer *draw)
+{
+   GLuint read_bits, draw_bits;
+   GLenum read_type, draw_type;
+   return requested_depth_format(read->InternalFormat, &read_bits, &read_type) &&
+          requested_depth_format(draw->InternalFormat, &draw_bits, &draw_type) &&
+          (read_bits != draw_bits || read_type != draw_type);
+}
 
 static bool
 validate_stencil_buffer(struct gl_context *ctx, struct gl_framebuffer *readFb,
@@ -314,7 +346,8 @@ validate_stencil_buffer(struct gl_context *ctx, struct gl_framebuffer *readFb,
    if (read_z_bits > 0 && draw_z_bits > 0 &&
        (read_z_bits != draw_z_bits ||
         _mesa_get_format_datatype(readRb->Format) !=
-        _mesa_get_format_datatype(drawRb->Format))) {
+        _mesa_get_format_datatype(drawRb->Format) ||
+        requested_depth_formats_differ(readRb, drawRb))) {
       _mesa_error(ctx, GL_INVALID_OPERATION,
                   "%s(stencil attachment depth format mismatch)", func);
       return false;
@@ -343,7 +376,8 @@ validate_depth_buffer(struct gl_context *ctx, struct gl_framebuffer *readFb,
    if ((_mesa_get_format_bits(readRb->Format, GL_DEPTH_BITS) !=
         _mesa_get_format_bits(drawRb->Format, GL_DEPTH_BITS)) ||
        (_mesa_get_format_datatype(readRb->Format) !=
-        _mesa_get_format_datatype(drawRb->Format))) {
+        _mesa_get_format_datatype(drawRb->Format)) ||
+       requested_depth_formats_differ(readRb, drawRb)) {
       _mesa_error(ctx, GL_INVALID_OPERATION,
                   "%s(depth attachment format mismatch)", func);
       return false;
