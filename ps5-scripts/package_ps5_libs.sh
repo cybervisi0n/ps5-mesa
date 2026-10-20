@@ -1,36 +1,43 @@
 #!/bin/bash
 
-rm -rf build/pkg
+# usage package_ps5_libs.sh builddir packagename
 
-mkdir -p build/pkg/include
-mkdir -p build/pkg/lib
+BuildDir=$1
+PackageName=$2
 
-cd build
+rm -rf $BuildDir/$PackageName
+
+mkdir -p $BuildDir/$PackageName/include
+mkdir -p $BuildDir/$PackageName/lib
+
+cd $BuildDir
 for lib in `find -name '*.a'`;
     do ar -t $lib | xargs ar rvs $lib.new && mv -v $lib.new $lib;
 done
 cd ../
 
 # Copy libs
-cp build/src/util/blake3/libblake3.a build/pkg/lib/
-cp build/src/c11/impl/libmesa_util_c11.a build/pkg/lib/
-cp build/src/util/libmesa_util_simd.a build/pkg/lib/
-cp build/src/util/libmesa_util.a build/pkg/lib/
-cp build/src/compiler/libcompiler.a build/pkg/lib/
-cp build/src/compiler/nir/libnir.a build/pkg/lib/
-cp build/src/compiler/spirv/libvtn.a build/pkg/lib/
-cp build/src/compiler/glsl/libglsl_util.a build/pkg/lib/
-cp build/src/compiler/glsl/glcpp/libglcpp.a build/pkg/lib/
-cp build/src/compiler/glsl/libglsl.a build/pkg/lib/
-cp build/src/mesa/libmesa.a build/pkg/lib/
-cp build/src/mesa/glapi/shared-glapi/libglapi.a build/pkg/lib/
-cp build/src/mesa/glapi/glapi/libglapi_bridge.a build/pkg/lib/
-cp build/src/gallium/auxiliary/libgallium.a build/pkg/lib/
-cp build/src/gallium/drivers/softpipe/libsoftpipe.a build/pkg/lib/
-cp build/src/util/libmesa_util_clflush.a build/pkg/lib/
-cp build/src/util/libmesa_util_clflushopt.a build/pkg/lib/
-cp build/src/mesa/libmesa_sse41.a build/pkg/lib
+cp $BuildDir/src/util/blake3/libblake3.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/c11/impl/libmesa_util_c11.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/util/libmesa_util_simd.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/util/libmesa_util.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/compiler/libcompiler.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/compiler/nir/libnir.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/compiler/spirv/libvtn.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/compiler/glsl/libglsl_util.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/compiler/glsl/glcpp/libglcpp.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/compiler/glsl/libglsl.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/mesa/libmesa.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/mesa/glapi/shared-glapi/libglapi.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/mesa/glapi/glapi/libglapi_bridge.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/gallium/auxiliary/libgallium.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/gallium/drivers/softpipe/libsoftpipe.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/util/libmesa_util_clflush.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/util/libmesa_util_clflushopt.a $BuildDir/$PackageName/lib/
+cp $BuildDir/src/mesa/libmesa_sse41.a $BuildDir/$PackageName/lib
 
 # Copy includes
-
+cp -r include/EGL $BuildDir/$PackageName/include/EGL
+cp -r include/EGL $BuildDir/$PackageName/include/GL
+cp -r include/EGL $BuildDir/$PackageName/include/KHR
 

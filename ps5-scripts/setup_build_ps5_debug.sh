@@ -1,9 +1,7 @@
 #!/bin/bash
-
-./download_dependencies.sh
-
-meson setup build \
+meson setup build_debug \
     --cross-file=$PS5_PAYLOAD_SDK/toolchain/prospero.ini \
+    -Dbuildtype=debug \
     -Dplatforms= \
     -Dc_args=-Wno-thread-safety-analysis \
     -Dcpp_args=-Wno-thread-safety-analysis \
