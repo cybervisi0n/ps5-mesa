@@ -38,6 +38,6 @@ cp $BuildDir/src/mesa/libmesa_sse41.a $BuildDir/$PackageName/lib
 
 # Copy includes
 cp -r include/EGL $BuildDir/$PackageName/include/EGL
-cp -r include/EGL $BuildDir/$PackageName/include/GL
-cp -r include/EGL $BuildDir/$PackageName/include/KHR
+cp -r include/GL $BuildDir/$PackageName/include/GL
+cp -r include/KHR $BuildDir/$PackageName/include/KHR
 
